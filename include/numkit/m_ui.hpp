@@ -42,6 +42,11 @@ enum class UiInteractionKind : keel::u8 {
     DialogDismiss,
     ProgressCancel,
     CloseFigure,
+    HtmlEvent,
+    HtmlDataChanged,
+    FigureMouseDown,
+    FigureMouseMove,
+    FigureMouseUp,
 };
 
 enum class UiModalKind : keel::u8 {
@@ -79,13 +84,49 @@ struct UiInteractionEvent {
     keel::f64 scalarVal = 0.0;
     keel::f64 scalarVal2 = 0.0;
     keel::String textVal{};
+    keel::String jsonVal{};
     keel::Array<keel::i32> multiIndices{};
 
     [[nodiscard]] UiInteractionEvent clone() const;
 };
 
+struct UiHtmlOutgoingEvent {
+    keel::u64 seq = 0u;
+    keel::String name{};
+    keel::String dataJson{};
+
+    [[nodiscard]] UiHtmlOutgoingEvent clone() const;
+};
+
+enum class UiFileDialogMode : keel::u8 {
+    OpenFile = 0,
+    SaveFile = 1,
+    SelectDirectory = 2,
+};
+
+struct UiFileDialogFilter {
+    keel::String label{};
+    keel::String pattern{};
+};
+
+struct UiFileDialogRequest {
+    UiFileDialogMode mode = UiFileDialogMode::OpenFile;
+    keel::String title{};
+    keel::String defaultPath{};
+    bool multiSelect = false;
+    keel::Array<UiFileDialogFilter> filters{};
+};
+
+struct UiFileDialogResult {
+    bool accepted = false;
+    keel::Array<keel::String> paths{};
+    keel::i32 filterIndex1 = 1;
+};
+
 using UiWaitPumpFn = keel::Function<bool(Engine &engine, gfx::NodeId figId, keel::u64 dialogId, keel::u64 timeoutMs)>;
 using ExportAppHookFn = keel::Function<bool(Engine &engine, gfx::NodeId figId, keel::StringRef filePath, keel::i32 dpi)>;
+using FileDialogHookFn = keel::Function<UiFileDialogResult(Engine &engine, const UiFileDialogRequest &req)>;
+using OpenEditorHookFn = keel::Function<bool(Engine &engine, keel::StringRef filePath)>;
 
 /// @brief Install all `ui*` builtins and `matlab.ui.eventdata.*` classes onto `engine` (idempotent).
 void install(Engine &engine);
@@ -95,6 +136,25 @@ void setUiWaitPump(Engine &engine, UiWaitPumpFn pump);
 
 /// @brief Configure the offscreen GuiKit app exporter used by `exportapp(fig, filename)`.
 void setExportAppHook(Engine &engine, ExportAppHookFn hook);
+
+/// @brief Configure the host file picker hook used by `uigetfile`, `uiputfile`, and `uigetdir`.
+void setFileDialogHook(Engine &engine, FileDialogHookFn hook);
+
+/// @brief Configure the host editor opener hook used by `edit(filename)`.
+void setOpenEditorHook(Engine &engine, OpenEditorHookFn hook);
+
+/// @brief Encode a `numkit::Value` into compact `uihtml`-compatible JSON text (`NaN`/`Inf` -> `null`).
+[[nodiscard]] keel::String encodeUiHtmlJson(const Value &v, keel::Allocator *mr = nullptr);
+
+/// @brief Decode `uihtml` JSON text into a `numkit::Value`.
+[[nodiscard]] Value decodeUiHtmlJson(keel::StringRef jsonText, keel::Allocator *mr = nullptr);
+
+/// @brief Resolve `uihtml.HTMLSource` against `engine` working directory and search path.
+[[nodiscard]] keel::String resolveUiHtmlSource(const Engine &engine, keel::StringRef rawSource);
+
+/// @brief Snapshot queued `sendEventToHTMLSource` events for `htmlNodeId` with `seq > afterSeq`.
+[[nodiscard]] keel::Array<UiHtmlOutgoingEvent> pendingHtmlEventsForNode(
+    const Engine &engine, gfx::NodeId htmlNodeId, keel::u64 afterSeq = 0u);
 
 /// @brief Apply an interactive widget/dialog event from a GuiKit host and execute associated `.m` callbacks.
 void dispatchUiInteraction(Engine &engine, const UiInteractionEvent &ev);

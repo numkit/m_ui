@@ -213,4 +213,69 @@ TEST(MUiDomTest, TabsTreeTableButtonGroupAndProgressDialog)
     }
 }
 
+TEST(MUiDomTest, UiHtmlJsonBridgeFileDialogsAndWindowMouse)
+{
+    numkit::Engine eng;
+    setupEngine(eng);
+
+    const auto res = eng.evalSafe(
+        "fig = uifigure(WindowButtonDownFcn=@(s,e) assignin('base', 'clickPt', s.CurrentPoint));\n"
+        "htm = uihtml(fig, HTMLEventReceivedFcn=@(s,e) assignin('base', 'lastHtmlEvt', struct('name', e.HTMLEventName, 'az', e.HTMLEventData.az)), "
+        "    DataChangedFcn=@(s,e) assignin('base', 'lastHtmlData', e.Data));\n"
+        "sendEventToHTMLSource(htm, 'State', struct('name', 'Ymas Tree', 'd', [0 1 0], 'tinsel', true));\n"
+        "[f0, d0] = uiputfile({'*.png', 'PNG'}, 'Save', 'tree.png');\n"
+        "edit('nonexistent_test_file');\n"
+    );
+    ASSERT_TRUE(res.ok) << res.errorMessage.c_str();
+    EXPECT_DOUBLE_EQ(eng.getVariable("f0")->toScalar(), 0.0);
+    EXPECT_DOUBLE_EQ(eng.getVariable("d0")->toScalar(), 0.0);
+
+    const keel::i32 figId = numkit::graphicsHandleIdOf(*eng.getVariable("fig"));
+    const keel::i32 htmId = numkit::graphicsHandleIdOf(*eng.getVariable("htm"));
+    const auto queued = numkit::m_ui::pendingHtmlEventsForNode(eng, htmId, 0u);
+    ASSERT_EQ(queued.size(), 1u);
+    EXPECT_EQ(queued[0].name.as_ref(), keel::StringRef("State"));
+    EXPECT_NE(queued[0].dataJson.as_ref().find("\"Ymas Tree\""), keel::kInvalidIndex);
+
+    numkit::m_ui::UiInteractionEvent hev;
+    hev.kind = numkit::m_ui::UiInteractionKind::HtmlEvent;
+    hev.figId = figId;
+    hev.nodeId = htmId;
+    hev.textVal = keel::String::from("SetDirection");
+    hev.jsonVal = keel::String::from("{\"az\":-45,\"el\":30}");
+    numkit::m_ui::dispatchUiInteraction(eng, hev);
+    ASSERT_TRUE(eng.evalSafe("evName = lastHtmlEvt.name; evAz = lastHtmlEvt.az;").ok);
+    EXPECT_EQ(eng.getVariable("evName")->toString().as_ref(), keel::StringRef("SetDirection"));
+    EXPECT_DOUBLE_EQ(eng.getVariable("evAz")->toScalar(), -45.0);
+
+    numkit::m_ui::UiInteractionEvent dev;
+    dev.kind = numkit::m_ui::UiInteractionKind::HtmlDataChanged;
+    dev.figId = figId;
+    dev.nodeId = htmId;
+    dev.jsonVal = keel::String::from("123.5");
+    numkit::m_ui::dispatchUiInteraction(eng, dev);
+    EXPECT_DOUBLE_EQ(eng.getVariable("lastHtmlData")->toScalar(), 123.5);
+
+    numkit::m_ui::UiInteractionEvent mev;
+    mev.kind = numkit::m_ui::UiInteractionKind::FigureMouseDown;
+    mev.figId = figId;
+    mev.scalarVal = 320.0;
+    mev.scalarVal2 = 240.0;
+    numkit::m_ui::dispatchUiInteraction(eng, mev);
+    ASSERT_TRUE(eng.evalSafe("cx = clickPt(1); cy = clickPt(2);").ok);
+    EXPECT_DOUBLE_EQ(eng.getVariable("cx")->toScalar(), 320.0);
+    EXPECT_DOUBLE_EQ(eng.getVariable("cy")->toScalar(), 240.0);
+
+    numkit::m_ui::setFileDialogHook(eng, [](numkit::Engine &, const numkit::m_ui::UiFileDialogRequest &req) {
+        numkit::m_ui::UiFileDialogResult r;
+        r.accepted = (req.mode == numkit::m_ui::UiFileDialogMode::SaveFile);
+        r.paths.push_back(keel::String::from("C:/tmp/exported.png"));
+        r.filterIndex1 = 1;
+        return r;
+    });
+    ASSERT_TRUE(eng.evalSafe("[f1, d1] = uiputfile({'*.png', 'PNG'}, 'Save', 'tree.png');").ok);
+    EXPECT_EQ(eng.getVariable("f1")->toString().as_ref(), keel::StringRef("exported.png"));
+    EXPECT_EQ(eng.getVariable("d1")->toString().as_ref(), keel::StringRef("C:/tmp/"));
+}
+
 } // namespace

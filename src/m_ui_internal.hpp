@@ -28,6 +28,11 @@ struct ActiveConfirmResult {
     keel::String selectedOption{};
 };
 
+struct UiHtmlEventQueue {
+    keel::u64 nextSeq = 1u;
+    keel::Array<UiHtmlOutgoingEvent> events{};
+};
+
 class UiSessionAttachment final : public EngineAttachment {
 public:
     bool installed = false;
@@ -36,11 +41,14 @@ public:
     keel::Array<UiModalDialogState> dialogs{};
     keel::HashMap<keel::u64, ActiveConfirmResult> confirmResults{};
     keel::HashMap<gfx::NodeId, bool> waitingFigures{};
+    keel::HashMap<gfx::NodeId, UiHtmlEventQueue> htmlQueues{};
     keel::Array<gfx::NodeId> callbackObjStack{};
     keel::Array<QueuedUiCallback> queuedCallbacks{};
     bool executingCallback = false;
     UiWaitPumpFn waitPump{};
     ExportAppHookFn exportHook{};
+    FileDialogHookFn fileDialogHook{};
+    OpenEditorHookFn openEditorHook{};
     sys::DrawnowHookFn prevDrawnowHook{};
 
     void onClearAll() override
@@ -48,6 +56,7 @@ public:
         dialogs.clear();
         confirmResults.clear();
         waitingFigures.clear();
+        htmlQueues.clear();
         callbackObjStack.clear();
         queuedCallbacks.clear();
         executingCallback = false;
@@ -98,5 +107,6 @@ void fireCreateFcnIfPresent(Engine &engine, gfx::NodeId nodeId);
 void registerUiContainerBuiltins(Engine &engine);
 void registerUiControlBuiltins(Engine &engine);
 void registerUiDataMenuDialogBuiltins(Engine &engine);
+void registerUiHtmlAndFileDialogBuiltins(Engine &engine);
 
 } // namespace numkit::m_ui::detail

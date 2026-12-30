@@ -8,6 +8,7 @@
 #include <keel/format.h>
 #include <keel/math.h>
 #include <keel/time.h>
+#include <keel/utf8.h>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/error.hpp>
@@ -548,7 +549,7 @@ void builtin_gcbf(keel::ArrayRef<Value> args, keel::usize,
 void builtin_exportapp(keel::ArrayRef<Value> args, keel::usize,
                        keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    argcheck::checkNargin(args.size(), 2u, 2u, "exportapp");
+    argcheck::checkNargin(args.size(), 2u, 4u, "exportapp");
     Engine &engine = engOf(ctx);
     const auto &scene = gfx::scene(engine);
     const gfx::NodeId fid = graphicsHandleIdOf(args[0]);
@@ -560,9 +561,21 @@ void builtin_exportapp(keel::ArrayRef<Value> args, keel::usize,
         throw Error("exportapp: second argument must be a non-empty filename.",
                     0, 0, "exportapp", "", "numkit:ui:InvalidFilename");
     }
+    keel::i32 dpi = 144;
+    if (args.size() == 4u && args[2].isText() &&
+        keel::ascii_equals_ignore_case(args[2].toString().as_ref(), "Resolution") &&
+        args[3].isNumeric() && args[3].numel() == 1u) {
+        const keel::f64 rawDpi = args[3].toScalar();
+        if (keel::is_finite(rawDpi) && rawDpi >= 36.0 && rawDpi <= 600.0) {
+            dpi = keel::as<keel::i32>(keel::round_i64(rawDpi));
+        }
+    } else if (args.size() != 2u) {
+        throw Error("exportapp: expected exportapp(fig, filename) or exportapp(fig, filename, 'Resolution', dpi).",
+                    0, 0, "exportapp", "", "numkit:ui:InvalidArgs");
+    }
     const auto resolved = engine.resolvePath(args[1].toString());
     auto &sess = ensureSession(engine);
-    if (static_cast<bool>(sess.exportHook) && sess.exportHook(engine, fid, resolved.path.as_ref(), 96)) {
+    if (static_cast<bool>(sess.exportHook) && sess.exportHook(engine, fid, resolved.path.as_ref(), dpi)) {
         if (!outs.empty()) outs[0] = Value();
         return;
     }

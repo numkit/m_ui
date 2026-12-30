@@ -22,6 +22,7 @@ void install(Engine &engine)
     detail::registerUiContainerBuiltins(engine);
     detail::registerUiControlBuiltins(engine);
     detail::registerUiDataMenuDialogBuiltins(engine);
+    detail::registerUiHtmlAndFileDialogBuiltins(engine);
 }
 
 } // namespace numkit::m_ui

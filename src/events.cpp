@@ -46,7 +46,17 @@ UiInteractionEvent UiInteractionEvent::clone() const
     out.scalarVal = scalarVal;
     out.scalarVal2 = scalarVal2;
     out.textVal = textVal.clone();
+    out.jsonVal = jsonVal.clone();
     out.multiIndices = multiIndices.clone();
+    return out;
+}
+
+UiHtmlOutgoingEvent UiHtmlOutgoingEvent::clone() const
+{
+    UiHtmlOutgoingEvent out;
+    out.seq = seq;
+    out.name = name.clone();
+    out.dataJson = dataJson.clone();
     return out;
 }
 
@@ -200,6 +210,9 @@ void registerEventDataClasses(Engine &engine)
     static constexpr keel::StringRef kTreeNodeProps[] = {"Source", "EventName", "Node"};
     static constexpr keel::StringRef kCheckedProps[] = {"Source", "EventName", "CheckedNodes", "PreviousCheckedNodes"};
     static constexpr keel::StringRef kDialogProps[] = {"Source", "EventName", "SelectedOption", "SelectedOptionIndex"};
+    static constexpr keel::StringRef kHtmlEventProps[] = {"Source", "EventName", "HTMLEventName", "HTMLEventData"};
+    static constexpr keel::StringRef kDataChangedProps[] = {"Source", "EventName", "Data", "PreviousData"};
+    static constexpr keel::StringRef kWinMouseProps[] = {"Source", "EventName", "Point"};
 
     registerOneEventClass(engine, "matlab.ui.eventdata.ButtonPushedData", kBaseProps);
     registerOneEventClass(engine, "matlab.ui.eventdata.ValueChangedData", kValChangedProps);
@@ -216,6 +229,9 @@ void registerEventDataClasses(Engine &engine)
     registerOneEventClass(engine, "matlab.ui.eventdata.MenuSelectedData", kBaseProps);
     registerOneEventClass(engine, "matlab.ui.eventdata.CloseRequestData", kBaseProps);
     registerOneEventClass(engine, "matlab.ui.eventdata.DialogResponseData", kDialogProps);
+    registerOneEventClass(engine, "matlab.ui.eventdata.HTMLEventReceivedData", kHtmlEventProps);
+    registerOneEventClass(engine, "matlab.ui.eventdata.DataChangedData", kDataChangedProps);
+    registerOneEventClass(engine, "matlab.ui.eventdata.WindowMouseData", kWinMouseProps);
 }
 
 Value makeEventDataObject(

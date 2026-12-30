@@ -187,6 +187,38 @@ void dispatchUiInteraction(Engine &engine, const UiInteractionEvent &ev)
         return;
     }
 
+    if (ev.kind == UiInteractionKind::FigureMouseDown ||
+        ev.kind == UiInteractionKind::FigureMouseMove ||
+        ev.kind == UiInteractionKind::FigureMouseUp) {
+        const gfx::NodeId fid = (ev.figId != gfx::kInvalidNodeId) ? ev.figId : ev.nodeId;
+        if (!scene.hasNode(fid) || scene.classOf(fid) != gfx::ClassId::Figure)
+            return;
+        Value pt = Value::matrix(1u, 2u, ValueType::DOUBLE, mr);
+        pt.dataMut<keel::f64>()[0] = ev.scalarVal;
+        pt.dataMut<keel::f64>()[1] = ev.scalarVal2;
+        scene.setProperty(fid, "CurrentPoint", pt, mr);
+
+        keel::StringRef cbProp = "WindowButtonDownFcn";
+        keel::StringRef evtName = "WindowMousePress";
+        if (ev.kind == UiInteractionKind::FigureMouseMove) {
+            cbProp = "WindowButtonMotionFcn";
+            evtName = "WindowMouseMotion";
+        } else if (ev.kind == UiInteractionKind::FigureMouseUp) {
+            cbProp = "WindowButtonUpFcn";
+            evtName = "WindowMouseRelease";
+        }
+        const Value cb = scene.getProperty(fid, cbProp, mr);
+        if (!cb.isEmpty()) {
+            const Value figSrc = scene.makeHandleValue(fid, mr);
+            static constexpr keel::StringRef kNames[] = {"Point"};
+            Value vals[1] = {pt};
+            const Value evObj = detail::makeEventDataObject(
+                "matlab.ui.eventdata.WindowMouseData", evtName, figSrc, kNames, vals, mr);
+            detail::invokeUiCallback(engine, fid, cb, evObj);
+        }
+        return;
+    }
+
     if (!scene.hasNode(ev.nodeId))
         return;
 
@@ -526,6 +558,34 @@ void dispatchUiInteraction(Engine &engine, const UiInteractionEvent &ev)
     case UiInteractionKind::ImageClicked: {
         const Value evObj = detail::makeEventDataObject("matlab.ui.eventdata.ClickedData", "ImageClicked", src, {}, {}, mr);
         detail::invokeUiCallback(engine, ev.nodeId, scene.getProperty(ev.nodeId, "ImageClickedFcn", mr), evObj);
+        break;
+    }
+    case UiInteractionKind::HtmlEvent: {
+        if (cls == gfx::ClassId::UiHtml) {
+            const Value payload = ev.jsonVal.empty()
+                ? Value::matrix(0u, 0u, ValueType::DOUBLE, mr)
+                : decodeUiHtmlJson(ev.jsonVal.as_ref(), mr);
+            static constexpr keel::StringRef kNames[] = {"HTMLEventName", "HTMLEventData"};
+            Value vals[2] = {Value::fromString(ev.textVal, mr), payload};
+            const Value evObj = detail::makeEventDataObject(
+                "matlab.ui.eventdata.HTMLEventReceivedData", "HTMLEventReceived", src, kNames, vals, mr);
+            detail::invokeUiCallback(engine, ev.nodeId, scene.getProperty(ev.nodeId, "HTMLEventReceivedFcn", mr), evObj);
+        }
+        break;
+    }
+    case UiInteractionKind::HtmlDataChanged: {
+        if (cls == gfx::ClassId::UiHtml) {
+            const Value prevData = scene.getProperty(ev.nodeId, "Data", mr);
+            const Value nextData = ev.jsonVal.empty()
+                ? Value::matrix(0u, 0u, ValueType::DOUBLE, mr)
+                : decodeUiHtmlJson(ev.jsonVal.as_ref(), mr);
+            scene.setProperty(ev.nodeId, "Data", nextData, mr);
+            static constexpr keel::StringRef kNames[] = {"Data", "PreviousData"};
+            Value vals[2] = {nextData, prevData};
+            const Value evObj = detail::makeEventDataObject(
+                "matlab.ui.eventdata.DataChangedData", "DataChanged", src, kNames, vals, mr);
+            detail::invokeUiCallback(engine, ev.nodeId, scene.getProperty(ev.nodeId, "DataChangedFcn", mr), evObj);
+        }
         break;
     }
     default:

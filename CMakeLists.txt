@@ -26,6 +26,22 @@ if(NOT TARGET numkit_engine OR NOT TARGET numkit_graphics OR NOT TARGET numkit_t
     endforeach()
 endif()
 
+if(NOT TARGET keel::json)
+    include(FetchContent)
+    find_package(keel_json QUIET CONFIG)
+    if(TARGET keel::keel_json AND NOT TARGET keel::json)
+        add_library(keel::json ALIAS keel::keel_json)
+    endif()
+    if(NOT TARGET keel::json)
+        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../../keelcpp/json/CMakeLists.txt")
+            add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../keelcpp/json" _deps/keel_json)
+        else()
+            FetchContent_Declare(keel_json GIT_REPOSITORY https://github.com/keelcpp/json.git GIT_TAG 6e52149a99f781b4402e33e67f67eee41b92b21b)
+            FetchContent_MakeAvailable(keel_json)
+        endif()
+    endif()
+endif()
+
 set(_NUMKIT_M_UI_ROOT "${CMAKE_CURRENT_SOURCE_DIR}" CACHE INTERNAL "modules/m_ui root dir")
 
 add_library(numkit_m_ui STATIC
@@ -35,6 +51,7 @@ add_library(numkit_m_ui STATIC
     src/data_menus_dialogs.cpp
     src/events.cpp
     src/events_dispatch.cpp
+    src/html_file_dialogs.cpp
 )
 add_library(numkit::m_ui ALIAS numkit_m_ui)
 
@@ -53,6 +70,7 @@ target_link_libraries(numkit_m_ui
     PRIVATE
         numkit_table
         keel::keel
+        keel::json
 )
 
 if(COMMAND keel_enforce_guidelines AND NOT TARGET numkit_m_ui_keel_guidelines)
